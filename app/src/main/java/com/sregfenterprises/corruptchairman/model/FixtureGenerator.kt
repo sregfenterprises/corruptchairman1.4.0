@@ -7,6 +7,7 @@ object FixtureGenerator {
     /**
      * Generate a round-robin league fixture list for a list of clubs.
      * Each club plays every other club once at home and once away.
+     * Only clubs in the same league should be passed in.
      */
     fun generateLeagueFixtures(
         clubs: List<Club>,
@@ -14,8 +15,11 @@ object FixtureGenerator {
         matchDays: List<String> // list of dates for each matchday (weekends)
     ): MutableList<Match> {
         val fixtures = mutableListOf<Match>()
+        if (clubs.size < 2) return fixtures  // No fixtures if less than 2 clubs
+
         var dayIndex = 0
 
+        // Round-robin: each club plays every other club twice (home & away)
         for (i in clubs.indices) {
             for (j in clubs.indices) {
                 if (i != j) {
@@ -28,12 +32,14 @@ object FixtureGenerator {
                             competition = CompetitionType.LEAGUE
                         )
                     )
+
+                    // Move to next matchday (loop if necessary)
                     dayIndex = (dayIndex + 1) % matchDays.size
                 }
             }
         }
 
-        // Shuffle fixtures and return as MutableList
+        // Shuffle fixtures to avoid predictable patterns
         return fixtures.shuffled(Random(System.currentTimeMillis())).toMutableList()
     }
 

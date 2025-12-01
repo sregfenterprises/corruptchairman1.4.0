@@ -24,25 +24,24 @@ class FixturesViewModel(
     fun loadFixtures(myClub: Club) {
         viewModelScope.launch {
 
-            // Get all clubs from the repository
-            val clubs = repository.getAllClubs().first()
+            val allClubs = repository.getAllClubs().first()
 
-            if (clubs.isNotEmpty()) {
+            // Only clubs in the same league as the user's club
+            val leagueClubs = allClubs.filter { it.league == myClub.league }
 
-                // Example matchdays
+            if (leagueClubs.size >= 2) {
                 val matchDays = listOf(
                     "2025-12-01", "2025-12-08", "2025-12-15",
                     "2025-12-22", "2025-12-29"
                 )
 
-                // Generate all league fixtures
                 val generatedFixtures = FixtureGenerator.generateLeagueFixtures(
-                    clubs = clubs,
+                    clubs = leagueClubs,
                     startDate = "2025-12-01",
                     matchDays = matchDays
                 )
 
-                // Filter fixtures for only the user's club
+                // Filter fixtures to only include matches with the user's club
                 val myFixtures = generatedFixtures.filter { match ->
                     match.homeClub.name == myClub.name || match.awayClub.name == myClub.name
                 }
@@ -50,5 +49,4 @@ class FixturesViewModel(
                 _fixtures.value = myFixtures
             }
         }
-    }
-}
+    }}
