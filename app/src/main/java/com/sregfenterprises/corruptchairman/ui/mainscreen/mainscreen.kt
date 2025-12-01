@@ -30,6 +30,13 @@ fun MainScreen(
     clubRepository: ClubRepository
 ) {
     val navController = rememberNavController()
+    val context = LocalContext.current
+    var selectedClub by remember { mutableStateOf<Club?>(null) }
+
+    // Load user's club once
+    LaunchedEffect(Unit) {
+        selectedClub = loadClubFromPrefs(context)
+    }
 
     NavHost(navController = navController, startDestination = "mainHome") {
 
@@ -37,7 +44,8 @@ fun MainScreen(
             MainHomeContent(
                 modifier = modifier,
                 onChairmanActivities = { navController.navigate("chairmanActivities") },
-                onClubActivities = { navController.navigate("clubActivities") }
+                onClubActivities = { navController.navigate("clubActivities") },
+                currentClub = selectedClub
             )
         }
 
@@ -83,10 +91,20 @@ fun MainScreen(
         }
 
         composable("fixtures") {
-            FixturesScreen(
-                repository = clubRepository,
-                onBack = { navController.popBackStack() }
-            )
+            selectedClub?.let { club ->
+                FixturesScreen(
+                    repository = clubRepository,
+                    myClub = club,           // ✅ Pass the user's club here
+                    onBack = { navController.popBackStack() }
+                )
+            } ?: run {
+                Text(
+                    "No club selected",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp)
+                )
+            }
         }
     }
 }
@@ -96,16 +114,10 @@ fun MainScreen(
 private fun MainHomeContent(
     modifier: Modifier = Modifier,
     onChairmanActivities: () -> Unit,
-    onClubActivities: () -> Unit
+    onClubActivities: () -> Unit,
+    currentClub: Club?
 ) {
-    val context = LocalContext.current
-    var club by remember { mutableStateOf<Club?>(null) }
-
-    LaunchedEffect(Unit) {
-        club = loadClubFromPrefs(context)
-    }
-
-    club?.let { currentClub ->
+    currentClub?.let { club ->
         Column(
             modifier = modifier
                 .fillMaxSize()
@@ -117,7 +129,7 @@ private fun MainHomeContent(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = currentClub.name,
+                text = club.name,
                 style = MaterialTheme.typography.headlineMedium
             )
 
@@ -126,7 +138,7 @@ private fun MainHomeContent(
             Box(
                 modifier = Modifier
                     .size(100.dp)
-                    .background(Color(android.graphics.Color.parseColor(currentClub.kitColor)))
+                    .background(Color(android.graphics.Color.parseColor(club.kitColor)))
             )
 
             Spacer(modifier = Modifier.height(24.dp))

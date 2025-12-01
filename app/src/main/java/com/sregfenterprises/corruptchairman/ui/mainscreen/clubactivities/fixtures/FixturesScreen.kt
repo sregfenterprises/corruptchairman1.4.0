@@ -13,11 +13,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sregfenterprises.corruptchairman.data.ClubRepository
+import com.sregfenterprises.corruptchairman.model.Club
 import com.sregfenterprises.corruptchairman.viewmodel.FixturesViewModel
 
 @Composable
 fun FixturesScreen(
     repository: ClubRepository,
+    myClub: Club,          // ✅ Pass the user's club here
     onBack: () -> Unit
 ) {
 
@@ -35,21 +37,35 @@ fun FixturesScreen(
 
     val fixtures by fixturesViewModel.fixtures.collectAsState()
 
-    LaunchedEffect(Unit) { fixturesViewModel.loadFixtures() }
+    // ✅ Load fixtures filtered for the user's club
+    LaunchedEffect(myClub) {
+        fixturesViewModel.loadFixtures(myClub)
+    }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
 
-        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+            Text("Back")
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         if (fixtures.isEmpty()) {
-            Text("No fixtures scheduled.", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "No fixtures scheduled.",
+                style = MaterialTheme.typography.bodyLarge
+            )
         } else {
             LazyColumn {
                 itemsIndexed(fixtures) { _, match ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("${match.homeClub.name} vs ${match.awayClub.name}")

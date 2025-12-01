@@ -3,6 +3,7 @@ package com.sregfenterprises.corruptchairman.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sregfenterprises.corruptchairman.data.ClubRepository
+import com.sregfenterprises.corruptchairman.model.Club
 import com.sregfenterprises.corruptchairman.model.FixtureGenerator
 import com.sregfenterprises.corruptchairman.model.Match
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,27 +18,36 @@ class FixturesViewModel(
     private val _fixtures = MutableStateFlow<List<Match>>(emptyList())
     val fixtures: StateFlow<List<Match>> = _fixtures
 
-    fun loadFixtures() {
+    /**
+     * Load all fixtures for the league but only keep those for the user's club
+     */
+    fun loadFixtures(myClub: Club) {
         viewModelScope.launch {
 
-            // Get clubs only once from database (fix for mismatch error)
+            // Get all clubs from the repository
             val clubs = repository.getAllClubs().first()
 
             if (clubs.isNotEmpty()) {
 
-                // Replace with real calendar logic later
+                // Example matchdays
                 val matchDays = listOf(
                     "2025-12-01", "2025-12-08", "2025-12-15",
                     "2025-12-22", "2025-12-29"
                 )
 
+                // Generate all league fixtures
                 val generatedFixtures = FixtureGenerator.generateLeagueFixtures(
                     clubs = clubs,
                     startDate = "2025-12-01",
                     matchDays = matchDays
                 )
 
-                _fixtures.value = generatedFixtures
+                // Filter fixtures for only the user's club
+                val myFixtures = generatedFixtures.filter { match ->
+                    match.homeClub.name == myClub.name || match.awayClub.name == myClub.name
+                }
+
+                _fixtures.value = myFixtures
             }
         }
     }
