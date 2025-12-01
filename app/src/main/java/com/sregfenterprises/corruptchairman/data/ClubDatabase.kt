@@ -4,11 +4,14 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import androidx.room.TypeConverters
 import com.sregfenterprises.corruptchairman.model.Club
+import com.sregfenterprises.corruptchairman.model.Match
 
-@Database(entities = [Club::class], version = 1, exportSchema = false)
-@TypeConverters(Converters::class) // ✅ Register the SeasonStats converter here
+@Database(
+    entities = [Club::class, Match::class], // <-- include Match entity
+    version = 2, // bump version since we added a new table
+    exportSchema = false
+)
 abstract class ClubDatabase : RoomDatabase() {
 
     abstract fun clubDao(): ClubDao
@@ -23,7 +26,9 @@ abstract class ClubDatabase : RoomDatabase() {
                     context.applicationContext,
                     ClubDatabase::class.java,
                     "club_database"
-                ).build()
+                )
+                    .fallbackToDestructiveMigration() // clears old data on version change
+                    .build()
                 INSTANCE = instance
                 instance
             }

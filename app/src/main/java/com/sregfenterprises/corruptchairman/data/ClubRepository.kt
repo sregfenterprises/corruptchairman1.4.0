@@ -8,7 +8,6 @@ import com.sregfenterprises.corruptchairman.model.Club
 import com.sregfenterprises.corruptchairman.model.Match
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -19,9 +18,6 @@ class ClubRepository(
 ) {
 
     private val TAG = "ClubRepository"
-    private val PREFS_NAME = "fixtures_data"
-    private val FIXTURES_KEY = "fixtures_json"
-    private val gson = Gson()
 
     // ---------------------------
     // INITIAL CLUB SETUP
@@ -65,38 +61,23 @@ class ClubRepository(
     fun getClubsByLeague(leagueName: String): Flow<List<Club>> =
         dao.getClubsByLeague(leagueName).flowOn(Dispatchers.IO)
 
+    // ---------------------------
+    // FIXTURE DATABASE OPERATIONS
+    // ---------------------------
 
-    // ---------------------------------------------------------
-    // 🔥 FIXTURE STORAGE SYSTEM (SharedPreferences + Gson)
-    // ---------------------------------------------------------
+    /** Get all fixtures for a specific league */
+    suspend fun getFixturesForLeague(leagueName: String): List<Match> =
+        dao.getMatchesByLeague(leagueName)
 
-    /** Save fixtures to SharedPreferences */
-    suspend fun saveFixtures(fixtures: List<Match>) = withContext(Dispatchers.IO) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val json = gson.toJson(fixtures)
-        prefs.edit().putString(FIXTURES_KEY, json).apply()
-        Log.d(TAG, "Saved ${fixtures.size} fixtures")
+    /** Insert fixtures into the database */
+    suspend fun insertFixtures(fixtures: List<Match>) {
+        dao.insertMatches(fixtures)
+        Log.d(TAG, "Inserted ${fixtures.size} fixtures into database")
     }
 
-    /** Load fixtures from SharedPreferences */
-    fun getAllFixtures(): Flow<List<Match>> = flow {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val json = prefs.getString(FIXTURES_KEY, null)
-
-        if (json == null) {
-            emit(emptyList())
-        } else {
-            val type = object : TypeToken<List<Match>>() {}.type
-            val fixtures: List<Match> = gson.fromJson(json, type)
-            emit(fixtures)
-        }
-    }.flowOn(Dispatchers.IO)
-
-    /** Helper to load once synchronously (not reactive) */
-    suspend fun loadFixturesOnce(): List<Match> = withContext(Dispatchers.IO) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val json = prefs.getString(FIXTURES_KEY, null) ?: return@withContext emptyList()
-        val type = object : TypeToken<List<Match>>() {}.type
-        gson.fromJson(json, type)
+    /** Update a specific match (e.g., after simulation) */
+    suspend fun updateMatch(match: Match) {
+        dao.updateMatch(match)
+        Log.d(TAG, "Updated match ${match.homeClubName} vs ${match.awayClubName}")
     }
 }

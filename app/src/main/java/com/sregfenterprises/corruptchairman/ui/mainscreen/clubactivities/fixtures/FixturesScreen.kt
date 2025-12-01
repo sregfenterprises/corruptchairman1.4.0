@@ -19,7 +19,7 @@ import com.sregfenterprises.corruptchairman.viewmodel.FixturesViewModel
 @Composable
 fun FixturesScreen(
     repository: ClubRepository,
-    myClub: Club,          // ✅ Pass the user's club here
+    myClub: Club,
     onBack: () -> Unit
 ) {
 
@@ -37,7 +37,7 @@ fun FixturesScreen(
 
     val fixtures by fixturesViewModel.fixtures.collectAsState()
 
-    // ✅ Load fixtures filtered for the user's club
+    // Load fixtures filtered for the user's club
     LaunchedEffect(myClub) {
         fixturesViewModel.loadFixtures(myClub)
     }
@@ -68,7 +68,8 @@ fun FixturesScreen(
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("${match.homeClub.name} vs ${match.awayClub.name}")
+                        // ✅ Use homeClubName and awayClubName
+                        Text("${match.homeClubName} vs ${match.awayClubName}")
                         Text("${match.homeGoals} - ${match.awayGoals}")
                     }
                 }

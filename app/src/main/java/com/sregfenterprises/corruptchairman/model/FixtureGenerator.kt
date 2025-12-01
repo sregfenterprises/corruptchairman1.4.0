@@ -26,10 +26,14 @@ object FixtureGenerator {
                     val matchDate = matchDays.getOrElse(dayIndex) { startDate }
                     fixtures.add(
                         Match(
-                            homeClub = clubs[i],
-                            awayClub = clubs[j],
+                            homeClubName = clubs[i].name,
+                            awayClubName = clubs[j].name,
+                            league = clubs[i].league,
                             date = matchDate,
-                            competition = CompetitionType.LEAGUE
+                            competitionType = CompetitionType.LEAGUE,
+                            homeGoals = 0,
+                            awayGoals = 0,
+                            played = false
                         )
                     )
 
