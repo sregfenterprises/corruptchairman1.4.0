@@ -7,6 +7,7 @@ import com.sregfenterprises.corruptchairman.model.Club
 import com.sregfenterprises.corruptchairman.model.FixtureGenerator
 import com.sregfenterprises.corruptchairman.model.Match
 import com.sregfenterprises.corruptchairman.model.CompetitionType
+import com.sregfenterprises.corruptchairman.calendar.GameCalendarManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -14,65 +15,103 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 class FixturesViewModel(
-    private val repository: ClubRepository
+    private val repository: ClubRepository,
+    private val calendar: GameCalendarManager
 ) : ViewModel() {
 
     private val _fixtures = MutableStateFlow<List<Match>>(emptyList())
     val fixtures: StateFlow<List<Match>> = _fixtures
 
+    private var userClub: Club? = null
+
+    /**
+     * Loads fixtures for the user’s league.
+     * Only assigns dates & week numbers.
+     * Calendar controls actual week progression.
+     */
     fun loadFixtures(myClub: Club) {
         viewModelScope.launch {
-            // 1️⃣ Load existing fixtures for the league
-            val existingFixtures = repository.getFixturesForLeague(myClub.league)
+            userClub = myClub
 
-            if (existingFixtures.isNotEmpty()) {
-                // Only show matches involving the user's club
-                _fixtures.value = existingFixtures.filter { match ->
-                    match.homeClubName == myClub.name || match.awayClubName == myClub.name
-                }
+            val existing = repository.getFixturesForLeague(myClub.league)
+
+            if (existing.isNotEmpty()) {
+                // Return only the user's fixture list, sorted by date
+                _fixtures.value = existing
+                    .filter { it.homeClubName == myClub.name || it.awayClubName == myClub.name }
+                    .sortedBy { it.date }
                 return@launch
             }
 
-            // 2️⃣ Generate new fixtures
-            val allClubs = repository.getAllClubs().first() // collect the Flow
+            // No fixtures → generate fresh
+            val allClubs = repository.getAllClubs().first()
             val leagueClubs = allClubs.filter { it.league == myClub.league }
 
             if (leagueClubs.size < 2) return@launch
 
-            val matchDays = generateMatchDays(leagueClubs.size)
+            val rawFixtures = FixtureGenerator.generateLeagueFixtures(leagueClubs)
+            val matchesPerWeek = leagueClubs.size / 2
 
-            // Generate fixtures using FixtureGenerator
-            val generatedFixtures = FixtureGenerator.generateLeagueFixtures(
-                clubs = leagueClubs,
-                startDate = matchDays.first(),
-                matchDays = matchDays
-            ).map { fixture ->
-                // Map to your Match model (no homeClub/awayClub objects needed)
+            val generated = rawFixtures.mapIndexed { index, f ->
+                val week = (index / matchesPerWeek) + 1
+
                 Match(
-                    homeClubName = fixture.homeClubName,
-                    awayClubName = fixture.awayClubName,
-                    league = fixture.league,
-                    date = fixture.date,
+                    homeClubName = f.homeClubName,
+                    awayClubName = f.awayClubName,
+                    league = f.league,
+                    date = generateDateForWeek(week),
                     competitionType = CompetitionType.LEAGUE,
-                    homeGoals = 0,
-                    awayGoals = 0,
-                    played = false
+                    homeGoals = null,
+                    awayGoals = null,
+                    played = false,
+                    week = week // stored for sorting & filtering only
                 )
             }
 
-            // 3️⃣ Save generated fixtures to database
-            repository.insertFixtures(generatedFixtures)
+            repository.insertFixtures(generated)
 
-            // 4️⃣ Show only matches involving the user's club
-            _fixtures.value = generatedFixtures.filter { match ->
-                match.homeClubName == myClub.name || match.awayClubName == myClub.name
-            }
+            _fixtures.value = generated
+                .filter { it.homeClubName == myClub.name || it.awayClubName == myClub.name }
+                .sortedBy { it.date }
         }
     }
 
-    private fun generateMatchDays(numberOfClubs: Int): List<String> {
-        val matchCount = (numberOfClubs - 1) * 2 // Home & away matches
-        val start = LocalDate.parse("2025-12-01")
-        return List(matchCount) { start.plusWeeks(it.toLong()).toString() }
+    /**
+     * Plays matches for the *current* calendar week.
+     * Calendar week is the ONLY source of truth.
+     */
+    fun advanceWeek() {
+        viewModelScope.launch {
+            val club = userClub ?: return@launch
+
+            val currentWeek = calendar.getCurrentWeek()
+
+            val allFixtures = repository.getFixturesForLeague(club.league)
+
+            val matchesThisWeek = allFixtures.filter {
+                it.week == currentWeek && !it.played
+            }
+
+            if (matchesThisWeek.isNotEmpty()) {
+                val simulated = FixtureGenerator.simulateMatches(matchesThisWeek)
+                simulated.forEach { repository.updateMatch(it) }
+            }
+
+            val updated = repository.getFixturesForLeague(club.league)
+
+            _fixtures.value = updated
+                .filter { it.homeClubName == club.name || it.awayClubName == club.name }
+                .sortedBy { it.date }
+
+            calendar.advanceWeek()
+        }
     }
+
+    /** Pure deterministic date generator */
+    private fun generateDateForWeek(week: Int): String {
+        val start = LocalDate.parse("2025-09-06")
+        return start.plusWeeks((week - 1).toLong()).toString()
+    }
+
+    fun getPlayerWeek(): Int = calendar.getCurrentWeek()
 }

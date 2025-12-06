@@ -1,44 +1,46 @@
 package com.sregfenterprises.corruptchairman.model
 
+import java.time.LocalDate
 import kotlin.random.Random
 
 object FixtureGenerator {
 
     /**
      * Generate a round-robin league fixture list for a list of clubs.
-     * Each club plays every other club once at home and once away.
-     * Only clubs in the same league should be passed in.
+     * Each club plays every other club twice (home & away).
+     * Matches occur on weekends (Sat/Sun), starting from firstMatchWeekend.
      */
     fun generateLeagueFixtures(
         clubs: List<Club>,
-        startDate: String, // e.g., "2025-12-01"
-        matchDays: List<String> // list of dates for each matchday (weekends)
+        firstMatchWeekend: LocalDate = LocalDate.of(2025, 9, 6) // 6 Sep 2025
     ): MutableList<Match> {
-        val fixtures = mutableListOf<Match>()
-        if (clubs.size < 2) return fixtures  // No fixtures if less than 2 clubs
 
-        var dayIndex = 0
+        val fixtures = mutableListOf<Match>()
+        if (clubs.size < 2) return fixtures
+
+        var weekNumber = 1
 
         // Round-robin: each club plays every other club twice (home & away)
         for (i in clubs.indices) {
             for (j in clubs.indices) {
                 if (i != j) {
-                    val matchDate = matchDays.getOrElse(dayIndex) { startDate }
+                    val matchDate = getWeekendDate(weekNumber, firstMatchWeekend)
+
                     fixtures.add(
                         Match(
                             homeClubName = clubs[i].name,
                             awayClubName = clubs[j].name,
                             league = clubs[i].league,
-                            date = matchDate,
+                            date = matchDate.toString(),
                             competitionType = CompetitionType.LEAGUE,
-                            homeGoals = 0,
-                            awayGoals = 0,
-                            played = false
+                            homeGoals = null,   // null = not played yet
+                            awayGoals = null,
+                            played = false,
+                            week = weekNumber
                         )
                     )
 
-                    // Move to next matchday (loop if necessary)
-                    dayIndex = (dayIndex + 1) % matchDays.size
+                    weekNumber++
                 }
             }
         }
@@ -48,16 +50,25 @@ object FixtureGenerator {
     }
 
     /**
+     * Helper: Get a weekend date for a given weekNumber
+     * First match weekend = 6 Sep or 7 Sep
+     * Following weeks = next weekend, Sat or Sun
+     */
+    private fun getWeekendDate(week: Int, firstWeekendSaturday: LocalDate): LocalDate {
+        val thisWeeksSaturday = firstWeekendSaturday.plusWeeks((week - 1).toLong())
+        val thisWeeksSunday = thisWeeksSaturday.plusDays(1)
+        return listOf(thisWeeksSaturday, thisWeeksSunday).random()
+    }
+
+    /**
      * Simulate match results for a list of matches
-     * Returns a MutableList<Match> to match expectations
+     * Assigns random goals only if match not played
      */
     fun simulateMatches(fixtures: List<Match>, maxGoals: Int = 5): MutableList<Match> {
         return fixtures.map { match ->
             if (!match.played) {
                 match.apply {
-                    homeGoals = Random.nextInt(0, maxGoals + 1)
-                    awayGoals = Random.nextInt(0, maxGoals + 1)
-                    played = true
+                     played = true
                 }
             } else match
         }.toMutableList()

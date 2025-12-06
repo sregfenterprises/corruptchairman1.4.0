@@ -10,11 +10,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.sregfenterprises.corruptchairman.calendar.GameCalendarManager
 import com.sregfenterprises.corruptchairman.data.ClubRepository
 import com.sregfenterprises.corruptchairman.model.Club
 import com.sregfenterprises.corruptchairman.ui.mainscreen.clubactivities.fixtures.FixturesScreen
@@ -23,19 +26,33 @@ import com.sregfenterprises.corruptchairman.ui.mainscreen.clubactivities.leaguet
 import com.sregfenterprises.corruptchairman.ui.mainscreen.clubactivities.leaguetables.LeagueTableScreen
 import com.sregfenterprises.corruptchairman.ui.mainscreen.chairmanactivities.ChairmanActivitiesScreen
 import com.sregfenterprises.corruptchairman.ui.mainscreen.chairmanactivities.ChairmanProfileScreen
+import com.sregfenterprises.corruptchairman.viewmodel.FixturesViewModel
 
 @Composable
 fun MainScreen(
     modifier: Modifier = Modifier,
-    clubRepository: ClubRepository
+    clubRepository: ClubRepository,
+    myClub: Club,
+    calendar: GameCalendarManager
 ) {
     val navController = rememberNavController()
-    val context = LocalContext.current
-    var selectedClub by remember { mutableStateOf<Club?>(null) }
 
-    // Load user's club once
-    LaunchedEffect(Unit) {
-        selectedClub = loadClubFromPrefs(context)
+    // Fixtures ViewModel with calendar dependency
+    val fixturesViewModel: FixturesViewModel = viewModel(
+        factory = object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                if (modelClass.isAssignableFrom(FixturesViewModel::class.java)) {
+                    @Suppress("UNCHECKED_CAST")
+                    return FixturesViewModel(clubRepository, calendar) as T
+                }
+                throw IllegalArgumentException("Unknown ViewModel class")
+            }
+        }
+    )
+
+    // Load fixtures automatically when club becomes available
+    LaunchedEffect(myClub) {
+        fixturesViewModel.loadFixtures(myClub)
     }
 
     NavHost(navController = navController, startDestination = "mainHome") {
@@ -45,7 +62,9 @@ fun MainScreen(
                 modifier = modifier,
                 onChairmanActivities = { navController.navigate("chairmanActivities") },
                 onClubActivities = { navController.navigate("clubActivities") },
-                currentClub = selectedClub
+                currentClub = myClub,
+                fixturesViewModel = fixturesViewModel,
+                calendar = calendar
             )
         }
 
@@ -74,8 +93,8 @@ fun MainScreen(
         composable("league_selection") {
             LeagueSelectionScreen(
                 clubRepository = clubRepository,
-                onLeagueSelected = { leagueName ->
-                    navController.navigate("league_table/$leagueName")
+                onLeagueSelected = { league ->
+                    navController.navigate("league_table/$league")
                 },
                 onBack = { navController.popBackStack() }
             )
@@ -91,84 +110,73 @@ fun MainScreen(
         }
 
         composable("fixtures") {
-            selectedClub?.let { club ->
-                FixturesScreen(
-                    repository = clubRepository,
-                    myClub = club,           // ✅ Pass the user's club here
-                    onBack = { navController.popBackStack() }
-                )
-            } ?: run {
-                Text(
-                    "No club selected",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp)
-                )
-            }
+            FixturesScreen(
+                repository = clubRepository,
+                myClub = myClub,
+                calendar = calendar,
+                onBack = { navController.popBackStack() }
+            )
         }
     }
 }
 
-// --- Move MainHomeContent outside MainScreen ---
 @Composable
 private fun MainHomeContent(
     modifier: Modifier = Modifier,
     onChairmanActivities: () -> Unit,
     onClubActivities: () -> Unit,
-    currentClub: Club?
+    currentClub: Club,
+    fixturesViewModel: FixturesViewModel,
+    calendar: GameCalendarManager
 ) {
-    currentClub?.let { club ->
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Top
+    val fixtures by fixturesViewModel.fixtures.collectAsState()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Top
+    ) {
+
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            text = currentClub.name,
+            style = MaterialTheme.typography.headlineMedium
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Box(
+            modifier = Modifier
+                .size(100.dp)
+                .background(Color(android.graphics.Color.parseColor(currentClub.kitColor)))
+        )
+
+        Spacer(Modifier.height(24.dp))
+
+        Button(
+            onClick = onChairmanActivities,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+        ) { Text("Chairman Activities") }
+
+        Button(
+            onClick = onClubActivities,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+        ) { Text("Club Activities") }
+
+        Spacer(Modifier.height(24.dp))
+
+        // ---- ADVANCE WEEK ----
+        Button(
+            onClick = { fixturesViewModel.advanceWeek() },
+            modifier = Modifier.fillMaxWidth()
         ) {
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = club.name,
-                style = MaterialTheme.typography.headlineMedium
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(100.dp)
-                    .background(Color(android.graphics.Color.parseColor(club.kitColor)))
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Button(
-                onClick = onChairmanActivities,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-            ) { Text("Chairman Activities") }
-
-            Button(
-                onClick = onClubActivities,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-            ) { Text("Club Activities") }
+            Text("Advance Week")
         }
-    } ?: run {
-        Text("No club selected", modifier = Modifier.padding(24.dp))
-    }
-}
 
-// --- Move loadClubFromPrefs outside MainScreen ---
-private fun loadClubFromPrefs(context: Context): Club? {
-    val prefs = context.getSharedPreferences("game_data", Context.MODE_PRIVATE)
-    return if (!prefs.getBoolean("hasTakenOverClub", false)) null
-    else Club(
-        name = prefs.getString("clubName", "") ?: "",
-        league = prefs.getString("league", "") ?: "",
-        continent = prefs.getString("continent", "") ?: "",
-        country = prefs.getString("country", "") ?: "",
-        population = prefs.getInt("population", 0),
-        city = prefs.getString("city", "") ?: "",
-        kitColor = prefs.getString("kitColor", "#FF0000") ?: "#FF0000"
-    )
+        Spacer(Modifier.height(12.dp))
+        Text("Current Week: ${calendar.getCurrentWeek()}")
+    }
 }

@@ -11,9 +11,10 @@ data class Match(
     val league: String,               // League name for filtering
     val date: String,                 // Match date
     val competitionType: CompetitionType,
-    var homeGoals: Int = 0,
-    var awayGoals: Int = 0,
-    var played: Boolean = false
+    val homeGoals: Int? = null,       // Nullable to show blank initially
+    val awayGoals: Int? = null,       // Nullable to show blank initially
+    var played: Boolean = false,
+    val week: Int = 1                 // Week number of the season
 )
 
 enum class CompetitionType {

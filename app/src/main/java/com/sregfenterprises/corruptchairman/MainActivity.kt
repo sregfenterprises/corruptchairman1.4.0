@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.*
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.sregfenterprises.corruptchairman.data.ClubRepository
 import com.sregfenterprises.corruptchairman.data.ClubDatabase
 import com.sregfenterprises.corruptchairman.model.Club
@@ -18,18 +20,37 @@ import com.sregfenterprises.corruptchairman.ui.takeover.TakeoverTeamScreen
 import com.sregfenterprises.corruptchairman.ui.theme.CorruptChairmanTheme
 import com.sregfenterprises.corruptchairman.ui.welcome.WelcomeScreen
 import com.sregfenterprises.corruptchairman.viewmodel.TakeoverViewModel
+import com.sregfenterprises.corruptchairman.calendar.GameCalendarManager
 
 class MainActivity : ComponentActivity() {
 
-    private val takeoverViewModel: TakeoverViewModel by viewModels()
+    // ✅ Pass Application to TakeoverViewModel
+    private val takeoverViewModel: TakeoverViewModel by viewModels {
+        object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                if (modelClass.isAssignableFrom(TakeoverViewModel::class.java)) {
+                    @Suppress("UNCHECKED_CAST")
+                    return TakeoverViewModel(application) as T
+                }
+                throw IllegalArgumentException("Unknown ViewModel class")
+            }
+        }
+    }
+
+    // ✅ Lazily initialize GameCalendarManager with Application as Context
+    private val gameCalendarManager by lazy { GameCalendarManager(application) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        UserProfileManager.init(applicationContext)
+        UserProfileManager.init(application)
 
+        // ✅ Pass Application context explicitly to ClubRepository
         val database = ClubDatabase.getDatabase(this)
-        val repository = ClubRepository(database.clubDao(), this)
+        val repository = ClubRepository(
+            dao = database.clubDao(),
+            context = application
+        )
 
         setContent {
             CorruptChairmanTheme {
@@ -40,7 +61,7 @@ class MainActivity : ComponentActivity() {
 
                 // Auto-skip to main screen if user already took over a club
                 LaunchedEffect(Unit) {
-                    val prefs = applicationContext.getSharedPreferences("game_data", MODE_PRIVATE)
+                    val prefs = application.getSharedPreferences("game_data", MODE_PRIVATE)
                     if (prefs.getBoolean("hasTakenOverClub", false)) {
                         selectedClub = Club(
                             name = prefs.getString("clubName", "") ?: "",
@@ -57,7 +78,6 @@ class MainActivity : ComponentActivity() {
 
                 when (currentScreen) {
 
-                    // Welcome
                     "welcome" -> WelcomeScreen(
                         onContinue = {
                             currentScreen =
@@ -65,7 +85,6 @@ class MainActivity : ComponentActivity() {
                         }
                     )
 
-                    // Create Profile
                     "createProfile" -> CreateProfileScreen(
                         clubRepository = repository,
                         onProfileCreated = {
@@ -75,12 +94,10 @@ class MainActivity : ComponentActivity() {
                         onBack = { currentScreen = "welcome" }
                     )
 
-                    // Home
                     "home" -> HomeScreen(
                         onTakeoverTeamClicked = { currentScreen = "takeover" }
                     )
 
-                    // Team Takeover
                     "takeover" -> TakeoverTeamScreen(
                         viewModel = takeoverViewModel,
                         onBack = { currentScreen = "home" },
@@ -90,7 +107,6 @@ class MainActivity : ComponentActivity() {
                         }
                     )
 
-                    // Club Summary
                     "summary" -> selectedClub?.let { club ->
                         ClubDetailScreen(
                             club = club,
@@ -101,12 +117,14 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // MAIN SCREEN (after takeover)
-                    "main" -> MainScreen(
-                        clubRepository = repository    // ✅ Correct and updated
-                    )
+                    "main" -> selectedClub?.let { club ->
+                        MainScreen(
+                            clubRepository = repository,
+                            myClub = club,
+                            calendar = gameCalendarManager
+                        )
+                    }
 
-                    // Chairman Profile
                     "chairmanProfile" -> ChairmanProfileScreen(
                         onBack = { currentScreen = "main" }
                     )
